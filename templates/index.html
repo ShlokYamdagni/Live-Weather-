@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Indian Weather Dashboard</title>
+
+  <!-- Styles -->
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  
+  <!-- Leaflet -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+</head>
+
+<body>
+  <div class="container">
+    <div class="header">
+      <h1>🌤️ Indian Weather Dashboard</h1>
+      <form id="weatherForm">
+        <input type="text" name="city" id="city" placeholder="Enter Indian city..." required>
+        <button type="submit">Search</button>
+      </form>
+    </div>
+
+    <!-- CONTENT SECTION -->
+    <div id="content" class="cards-grid" style="display:none;">
+      
+      <!-- WEATHER CARD -->
+      <div class="card weather-card">
+        <h2 id="location"></h2>
+        <div class="weather-info">
+          <img id="icon" alt="weather icon" />
+          <div>
+            <h3 id="temp"></h3>
+            <p id="desc"></p>
+            <p id="details"></p>
+          </div>
+        </div>
+      </div>
+
+      <!-- CHART CARD -->
+      <div class="card chart-card">
+        <h3>Next 24 Hours</h3>
+        <div class="chart-container">
+          <canvas id="tempChart"></canvas>
+        </div>
+      </div>
+
+      <!-- MAP CARD -->
+      <div class="card map-card">
+        <h3>Map View</h3>
+        <div id="map"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let tempChart = null;
+    let mapInstance = null;
+
+    // Dynamic Background (Day/Night)
+    function setDynamicBackground() {
+      const hour = new Date().getHours();
+      const body = document.body;
+      if (hour >= 6 && hour < 18) {
+        body.classList.add('day');
+        body.classList.remove('night');
+      } else {
+        body.classList.add('night');
+        body.classList.remove('day');
+      }
+    }
+    setDynamicBackground();
+
+    // Handle weather form submit
+    document.getElementById('weatherForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const formData = new FormData(e.target);
+
+      const res = await fetch('/weather', { method: 'POST', body: formData });
+      const data = await res.json();
+
+      if (data.error) {
+        alert(data.error);
+        return;
+      }
+
+      // Display cards
+      document.getElementById('content').style.display = 'grid';
+      document.getElementById('location').innerText = `${data.city}, ${data.country}`;
+      document.getElementById('temp').innerText = `${data.current.temp}°C`;
+      document.getElementById('desc').innerText = data.current.desc;
+      document.getElementById('details').innerText =
+        `Feels like ${data.current.feels_like}°C • Humidity ${data.current.humidity}% • Wind ${data.current.wind} m/s`;
+      document.getElementById('icon').src = `https://openweathermap.org/img/wn/${data.current.icon}@2x.png`;
+
+      // CHART
+      const ctx = document.getElementById('tempChart').getContext('2d');
+      const labels = data.hourly.map(x => x.time);
+      const temps = data.hourly.map(x => x.temp);
+
+      if (tempChart) tempChart.destroy();
+
+      tempChart = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels,
+          datasets: [{
+            label: 'Temperature (°C)',
+            data: temps,
+            borderColor: '#00c6ff',
+            backgroundColor: 'rgba(0,198,255,0.25)',
+            tension: 0.4,
+            fill: true,
+            pointBackgroundColor: '#00c6ff',
+            pointRadius: 4
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: {
+              labels: { color: '#fff' }
+            }
+          },
+          scales: {
+            x: {
+              ticks: { color: '#fff' },
+              grid: { color: 'rgba(255,255,255,0.1)' }
+            },
+            y: {
+              ticks: { color: '#fff' },
+              grid: { color: 'rgba(255,255,255,0.1)' }
+            }
+          }
+        }
+      });
+
+      // MAP
+      if (mapInstance) mapInstance.remove();
+      mapInstance = L.map('map', { zoomControl: true }).setView([data.coords.lat, data.coords.lon], 10);
+
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 18,
+        attribution: '© OpenStreetMap contributors'
+      }).addTo(mapInstance);
+
+      L.marker([data.coords.lat, data.coords.lon])
+        .addTo(mapInstance)
+        .bindPopup(`<b>${data.city}</b>`)
+        .openPopup();
+    });
+  </script>
+</body>
+</html>
